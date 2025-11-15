@@ -28,17 +28,25 @@ export interface PluggyItemRecord {
   connector_name?: string;
   connector_image_url?: string;
   status?: string;
-  created_at?: string;
-  updated_at?: string;
+  execution_status?: string;
   last_updated_at?: string;
+  created_at?: string;
+  webhook_url?: string;
+  consecutive_failed_login_attempts?: number;
+}
+
+// Response wrapper types
+interface ApiSuccessResponse<T> {
+  success: true;
+  data: T;
 }
 
 export const pluggyApi = {
   getItem: async (itemId: string): Promise<Item> => {
-    const response = await backendApi.get("/api/items", {
+    const response = await backendApi.get<ApiSuccessResponse<Item>>("/api/items", {
       params: { itemId },
     });
-    return response.data;
+    return response.data.data;
   },
 
   getAccounts: async (itemId: string): Promise<Account[]> => {
@@ -75,10 +83,10 @@ export const pluggyApi = {
   },
 
   getItems: async (userId?: string): Promise<PluggyItemRecord[]> => {
-    const response = await backendApi.get("/api/items", {
+    const response = await backendApi.get<ApiSuccessResponse<PluggyItemRecord[]>>("/api/items", {
       params: { userId },
     });
-    return response.data;
+    return response.data.data;
   },
 
   deleteItem: async (itemId: string): Promise<DeleteItemResponse> => {
