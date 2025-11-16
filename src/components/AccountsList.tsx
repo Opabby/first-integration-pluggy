@@ -56,43 +56,11 @@ export const AccountsList = ({
       setError(null);
 
       try {
-        const data = await pluggyApi.getAccountsFromDb(itemId);
-        console.log('Accounts API response:', data, 'Type:', typeof data, 'Is Array:', Array.isArray(data));
+        // pluggyApi.getAccountsFromDb already extracts response.data.data.results
+        const accountsData = await pluggyApi.getAccountsFromDb(itemId);
         
-        let accountsArray: AccountRecord[] = [];
-        
-        // Ensure data is always an array
-        if (Array.isArray(data)) {
-          accountsArray = data;
-        } else if (data && Array.isArray(data.accounts)) {
-          // Handle case where API returns { accounts: [...] }
-          accountsArray = data.accounts;
-        } else if (data && Array.isArray(data.results)) {
-          // Handle case where API returns { results: [...] }
-          accountsArray = data.results;
-        } else if (data && typeof data === 'object' && data !== null) {
-          // Handle case where API returns a single account object
-          accountsArray = [data];
-        } else {
-          console.warn('Unexpected accounts data format:', data);
-          setAccounts([]);
-          return;
-        }
-        
-        // Normalize account data: map 'id' to 'account_id' if needed
-        const normalizedAccounts = accountsArray.map((account: any) => {
-          // If account has 'id' but not 'account_id', create account_id from id
-          if (account.id && !account.account_id) {
-            return {
-              ...account,
-              account_id: account.id
-            };
-          }
-          return account;
-        });
-        
-        console.log('Normalized accounts:', normalizedAccounts);
-        setAccounts(normalizedAccounts);
+        // Ensure we always set an array
+        setAccounts(Array.isArray(accountsData) ? accountsData : []);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Failed to load accounts"
@@ -124,17 +92,6 @@ export const AccountsList = ({
     );
   }
 
-  // Ensure accounts is always an array before rendering
-  if (!Array.isArray(accounts)) {
-    return (
-      <Card.Root p={4}>
-        <Text color="red.500">
-          Error: Invalid accounts data format. Expected an array.
-        </Text>
-      </Card.Root>
-    );
-  }
-
   if (accounts.length === 0) {
     return (
       <Card.Root p={8}>
@@ -148,7 +105,7 @@ export const AccountsList = ({
   return (
     <Stack gap={4}>
       {accounts.map((account) => (
-        <Card.Root key={account.account_id} p={4}>
+        <Card.Root key={account.id} p={4}>
           <Flex justify="space-between" align="start">
             <Box>
               <Flex gap={2} align="center" mb={2}>
@@ -164,9 +121,9 @@ export const AccountsList = ({
                 </Badge>
               </Flex>
 
-              {account.marketing_name && (
+              {account.marketingName && (
                 <Text fontSize="sm" color="gray.500" mb={1}>
-                  {account.marketing_name}
+                  {account.marketingName}
                 </Text>
               )}
 
@@ -187,26 +144,26 @@ export const AccountsList = ({
               <Text fontSize="2xl" fontWeight="bold" color="brand.600">
                 {formatCurrency(
                   account.balance ?? 0,
-                  account.currency_code || "BRL"
+                  account.currencyCode || "BRL"
                 )}
               </Text>
 
-              {account.credit_data && account.credit_data.creditLimit && (
+              {account.creditData && account.creditData.creditLimit && (
                 <Text fontSize="sm" color="gray.600" mt={1}>
                   Limit:{" "}
                   {formatCurrency(
-                    account.credit_data.creditLimit,
-                    account.currency_code || "BRL"
+                    account.creditData.creditLimit,
+                    account.currencyCode || "BRL"
                   )}
                 </Text>
               )}
 
-              {account.credit_data?.availableCreditLimit !== undefined && (
+              {account.creditData?.availableCreditLimit !== undefined && (
                 <Text fontSize="xs" color="gray.500" mt={1}>
                   Available:{" "}
                   {formatCurrency(
-                    account.credit_data.availableCreditLimit,
-                    account.currency_code || "BRL"
+                    account.creditData.availableCreditLimit,
+                    account.currencyCode || "BRL"
                   )}
                 </Text>
               )}

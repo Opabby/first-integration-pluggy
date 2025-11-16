@@ -24,7 +24,7 @@ const formatCurrency = (amount: number, currency: string = "BRL") => {
   }).format(amount);
 };
 
-const formatDate = (dateString?: string) => {
+const formatDate = (dateString?: string | null) => {
   if (!dateString) return "N/A";
   return new Date(dateString).toLocaleDateString("pt-BR", {
     day: "2-digit",
@@ -38,9 +38,17 @@ const getLoanTypeLabel = (type?: string) => {
   return type.replace(/_/g, " ");
 };
 
-const formatLoanSubtype = (subtype?: string) => {
-  if (!subtype) return "";
-  return subtype.replace(/_/g, " ");
+// Helper to safely convert to string
+const toString = (value: unknown): string => {
+  if (value === null || value === undefined) return "";
+  return String(value);
+};
+
+// Helper to safely convert to number
+const toNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined) return null;
+  const num = Number(value);
+  return isNaN(num) ? null : num;
 };
 
 export const LoansList = ({ itemId, onLoanSelect }: LoansListProps) => {
@@ -50,57 +58,33 @@ export const LoansList = ({ itemId, onLoanSelect }: LoansListProps) => {
 
   useEffect(() => {
     const fetchLoans = async () => {
+      if (!itemId) {
+        setIsLoading(false);
+        setLoans([]);
+        return;
+      }
+
       setIsLoading(true);
       setError(null);
 
       try {
-        const data = await pluggyApi.getLoansFromDb(itemId);
-        console.log('Loans API response:', data, 'Type:', typeof data, 'Is Array:', Array.isArray(data));
+        // pluggyApi.getLoansFromDb already extracts response.data.data
+        const loansData = await pluggyApi.getLoansFromDb(itemId);
         
-        let loansArray: LoanRecord[] = [];
-        
-        // Ensure data is always an array
-        if (Array.isArray(data)) {
-          loansArray = data;
-        } else if (data && Array.isArray(data.loans)) {
-          loansArray = data.loans;
-        } else if (data && Array.isArray(data.results)) {
-          loansArray = data.results;
-        } else if (data && typeof data === 'object' && data !== null) {
-          loansArray = [data];
-        } else {
-          console.warn('Unexpected loans data format:', data);
-          setLoans([]);
-          return;
-        }
-        
-        // Normalize loan data: map 'id' to 'loan_id' if needed
-        const normalizedLoans = loansArray.map((loan: any) => {
-          // If loan has 'id' but not 'loan_id', create loan_id from id
-          if (loan.id && !loan.loan_id) {
-            return {
-              ...loan,
-              loan_id: loan.id
-            };
-          }
-          return loan;
-        });
-        
-        console.log('Normalized loans:', normalizedLoans);
-        setLoans(normalizedLoans);
+        // Ensure we always set an array
+        setLoans(Array.isArray(loansData) ? loansData : []);
       } catch (err) {
+        console.error('Error fetching loans:', err);
         setError(
           err instanceof Error ? err.message : "Failed to load loans"
         );
-        setLoans([]); // Reset to empty array on error
+        setLoans([]);
       } finally {
         setIsLoading(false);
       }
     };
 
-    if (itemId) {
-      fetchLoans();
-    }
+    fetchLoans();
   }, [itemId]);
 
   if (isLoading) {
@@ -119,17 +103,6 @@ export const LoansList = ({ itemId, onLoanSelect }: LoansListProps) => {
     );
   }
 
-  // Ensure loans is always an array before rendering
-  if (!Array.isArray(loans)) {
-    return (
-      <Card.Root p={4}>
-        <Text color="red.500">
-          Error: Invalid loans data format. Expected an array.
-        </Text>
-      </Card.Root>
-    );
-  }
-
   if (loans.length === 0) {
     return (
       <Card.Root p={8}>
@@ -142,100 +115,184 @@ export const LoansList = ({ itemId, onLoanSelect }: LoansListProps) => {
 
   return (
     <Stack gap={4}>
-      {loans.map((loan) => (
-        <Card.Root key={loan.loan_id} p={4}>
-          <Flex justify="space-between" align="start">
-            <Box flex={1}>
-              <Flex gap={2} align="center" mb={2}>
-                <Text fontWeight="bold" fontSize="lg">
-                  {loan.product_name}
-                </Text>
-                {loan.type && (
-                  <Badge colorScheme="orange">
-                    {loan.subtype 
-                      ? formatLoanSubtype(loan.subtype)
-                      : getLoanTypeLabel(loan.type)}
-                  </Badge>
+      {loans.map((loan) => {
+        // Extract typed values safely
+        const productName = toString(loan.product_name);
+        const contractNumber = toString(loan.contract_number);
+        const ipocCode = toString(loan.ipoc_code);
+        const loanType = toString(loan.type);
+        const contractAmount = toNumber(loan.contract_amount);
+        const dueDate = toString(loan.due_date);
+        const contractDate = toString(loan.contract_date);
+        const firstInstallmentDueDate = toString(loan.first_installment_due_date);
+        const installmentPeriodicity = toString(loan.installment_periodicity);
+        const amortizationScheduled = toString(loan.amortization_scheduled);
+        const cnpjConsignee = toString(loan.cnpj_consignee);
+        
+        // Complex objects
+        const interestRates = loan.interest_rates as Array<{
+          taxType?: string;
+          preFixedRate?: number;
+          postFixedRate?: number;
+          taxPeriodicity?: string;
+        }> | undefined;
+        
+        const installments = loan.installments as {
+          dueInstallments?: number;
+          paidInstallments?: number;
+          pastDueInstallments?: number;
+          totalNumberOfInstallments?: number;
+        } | undefined;
+        
+        const payments = loan.payments as {
+          contractOutstandingBalance?: number;
+        } | undefined;
+
+        return (
+          <Card.Root key={loan.loan_id} p={4}>
+            <Flex justify="space-between" align="start">
+              <Box flex={1}>
+                <Flex gap={2} align="center" mb={2} wrap="wrap">
+                  <Text fontWeight="bold" fontSize="lg">
+                    {productName || "Loan"}
+                  </Text>
+                  {loanType && (
+                    <Badge colorScheme="orange">
+                      {getLoanTypeLabel(loanType)}
+                    </Badge>
+                  )}
+                </Flex>
+
+                <Stack gap={1}>
+                  {contractNumber && (
+                    <Text fontSize="sm" color="gray.600">
+                      Contract: {contractNumber}
+                    </Text>
+                  )}
+
+                  {ipocCode && (
+                    <Text fontSize="xs" color="gray.500">
+                      IPOC: {ipocCode}
+                    </Text>
+                  )}
+
+                  {contractDate && (
+                    <Text fontSize="sm" color="gray.600">
+                      Contract Date: {formatDate(contractDate)}
+                    </Text>
+                  )}
+
+                  {dueDate && (
+                    <Text fontSize="sm" color="gray.600">
+                      Due Date: {formatDate(dueDate)}
+                    </Text>
+                  )}
+
+                  {firstInstallmentDueDate && (
+                    <Text fontSize="xs" color="gray.500">
+                      First Installment: {formatDate(firstInstallmentDueDate)}
+                    </Text>
+                  )}
+
+                  {installmentPeriodicity && (
+                    <Text fontSize="xs" color="gray.500">
+                      Periodicity: {installmentPeriodicity}
+                    </Text>
+                  )}
+
+                  {amortizationScheduled && (
+                    <Text fontSize="xs" color="gray.500">
+                      Amortization: {amortizationScheduled}
+                    </Text>
+                  )}
+
+                  {cnpjConsignee && (
+                    <Text fontSize="xs" color="gray.500">
+                      Consignee CNPJ: {cnpjConsignee}
+                    </Text>
+                  )}
+
+                  {interestRates && interestRates.length > 0 && (
+                    <Box mt={1} pt={1} borderTop="1px solid" borderColor="gray.200">
+                      <Text fontSize="xs" fontWeight="semibold" color="gray.600">
+                        Interest Rates:
+                      </Text>
+                      {interestRates.map((rate, idx) => (
+                        <Text key={idx} fontSize="xs" color="blue.600">
+                          {rate.preFixedRate && `Pre: ${rate.preFixedRate}%`}
+                          {rate.postFixedRate && ` | Post: ${rate.postFixedRate}%`}
+                          {rate.taxPeriodicity && ` (${rate.taxPeriodicity})`}
+                        </Text>
+                      ))}
+                    </Box>
+                  )}
+
+                  {installments && (
+                    <Box mt={1} pt={1} borderTop="1px solid" borderColor="gray.200">
+                      <Text fontSize="xs" fontWeight="semibold" color="gray.600">
+                        Installments:
+                      </Text>
+                      {installments.totalNumberOfInstallments !== undefined && (
+                        <Text fontSize="xs" color="gray.500">
+                          Total: {installments.totalNumberOfInstallments}
+                        </Text>
+                      )}
+                      {installments.paidInstallments !== undefined && (
+                        <Text fontSize="xs" color="green.600">
+                          Paid: {installments.paidInstallments}
+                        </Text>
+                      )}
+                      {installments.dueInstallments !== undefined && (
+                        <Text fontSize="xs" color="orange.600">
+                          Due: {installments.dueInstallments}
+                        </Text>
+                      )}
+                      {installments.pastDueInstallments !== undefined && 
+                       installments.pastDueInstallments > 0 && (
+                        <Text fontSize="xs" color="red.600">
+                          Past Due: {installments.pastDueInstallments}
+                        </Text>
+                      )}
+                    </Box>
+                  )}
+                </Stack>
+              </Box>
+
+              <Box textAlign="right" ml={4}>
+                {contractAmount !== null && (
+                  <Text fontSize="2xl" fontWeight="bold" color="brand.600">
+                    {formatCurrency(
+                      contractAmount,
+                      toString(loan.currency_code) || "BRL"
+                    )}
+                  </Text>
                 )}
-              </Flex>
 
-              {loan.contract_number && (
-                <Text fontSize="sm" color="gray.600">
-                  Contract: {loan.contract_number}
-                </Text>
-              )}
+                {payments?.contractOutstandingBalance !== undefined && 
+                 payments.contractOutstandingBalance !== null && (
+                  <Text fontSize="lg" fontWeight="semibold" color="orange.600" mt={1}>
+                    Outstanding: {formatCurrency(
+                      payments.contractOutstandingBalance,
+                      toString(loan.currency_code) || "BRL"
+                    )}
+                  </Text>
+                )}
+              </Box>
+            </Flex>
 
-              {loan.owner && (
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Owner: {loan.owner}
-                </Text>
-              )}
-
-              {loan.interest_rate !== undefined && loan.interest_rate !== null && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Interest Rate: {loan.interest_rate.toFixed(2)}%
-                </Text>
-              )}
-
-              {loan.due_date && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Due Date: {formatDate(loan.due_date)}
-                </Text>
-              )}
-            </Box>
-
-            <Box textAlign="right" ml={4}>
-              {loan.balance !== undefined && loan.balance !== null && (
-                <Text fontSize="2xl" fontWeight="bold" color="brand.600">
-                  {formatCurrency(
-                    loan.balance,
-                    loan.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-
-              {loan.outstanding_balance !== undefined && loan.outstanding_balance !== null && (
-                <Text fontSize="lg" fontWeight="semibold" color="orange.600" mt={1}>
-                  Outstanding: {formatCurrency(
-                    loan.outstanding_balance,
-                    loan.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-
-              {loan.principal_debt !== undefined && loan.principal_debt !== null && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Principal: {formatCurrency(
-                    loan.principal_debt,
-                    loan.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-
-              {loan.minimum_payment !== undefined && loan.minimum_payment !== null && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Min Payment: {formatCurrency(
-                    loan.minimum_payment,
-                    loan.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-            </Box>
-          </Flex>
-
-          {onLoanSelect && (
-            <Button
-              size="sm"
-              variant="outline"
-              mt={4}
-              onClick={() => onLoanSelect(loan)}
-            >
-              View Details
-            </Button>
-          )}
-        </Card.Root>
-      ))}
+            {onLoanSelect && (
+              <Button
+                size="sm"
+                variant="outline"
+                mt={4}
+                onClick={() => onLoanSelect(loan)}
+              >
+                View Details
+              </Button>
+            )}
+          </Card.Root>
+        );
+      })}
     </Stack>
   );
 };
-

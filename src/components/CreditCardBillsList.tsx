@@ -30,70 +30,48 @@ const formatDate = (dateString: string) => {
   });
 };
 
+// Type for finance charges
+interface FinanceCharge {
+  id: string;
+  type: string;
+  amount: number;
+  currencyCode: string;
+  additionalInfo?: string | null;
+}
+
 export const CreditCardBillsList = ({ accountId }: CreditCardBillsListProps) => {
   const [bills, setBills] = useState<CreditCardBillRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  console.log('🔵 CreditCardBillsList component rendered with accountId:', accountId, typeof accountId);
-
   useEffect(() => {
-    console.log('🟢 CreditCardBillsList useEffect triggered, accountId:', accountId);
-    
-    if (!accountId) {
-      console.warn('⚠️ No accountId provided, skipping fetch');
-      setIsLoading(false);
-      setBills([]);
-      return;
-    }
-    
     const fetchBills = async () => {
-      console.log('🟡 fetchBills called for accountId:', accountId);
+      if (!accountId) {
+        setIsLoading(false);
+        setBills([]);
+        return;
+      }
+
       setIsLoading(true);
       setError(null);
 
       try {
-        console.log('🔴 Making API call to getCreditCardBillsFromDb with:', { accountId });
-        const data = await pluggyApi.getCreditCardBillsFromDb(accountId);
-        console.log('✅ Bills API response:', data, 'Type:', typeof data, 'Is Array:', Array.isArray(data));
+        // pluggyApi.getCreditCardBillsFromDb already extracts response.data.data
+        const billsData = await pluggyApi.getCreditCardBillsFromDb(accountId);
         
-        // Ensure data is always an array
-        if (Array.isArray(data)) {
-          console.log('✅ Setting bills array with', data.length, 'items');
-          setBills(data);
-        } else if (data && Array.isArray(data.bills)) {
-          // Handle case where API returns { bills: [...] }
-          console.log('✅ Setting bills from data.bills with', data.bills.length, 'items');
-          setBills(data.bills);
-        } else if (data && Array.isArray(data.results)) {
-          // Handle case where API returns { results: [...] }
-          console.log('✅ Setting bills from data.results with', data.results.length, 'items');
-          setBills(data.results);
-        } else if (data && typeof data === 'object' && data !== null) {
-          // Handle case where API returns a single bill object
-          if (data.bill_id) {
-            console.log('✅ Setting single bill');
-            setBills([data]);
-          } else {
-            console.warn('⚠️ Unexpected bills data format - object without bill_id:', data);
-            setBills([]);
-          }
-        } else {
-          console.warn('⚠️ Unexpected bills data format:', data);
-          setBills([]);
-        }
+        // Ensure we always set an array
+        setBills(Array.isArray(billsData) ? billsData : []);
       } catch (err) {
-        console.error('❌ Error fetching bills:', err);
+        console.error('Error fetching bills:', err);
         setError(
           err instanceof Error ? err.message : "Failed to load credit card bills"
         );
-        setBills([]); // Reset to empty array on error
+        setBills([]);
       } finally {
         setIsLoading(false);
       }
     };
 
-    // Always call fetchBills if accountId exists
     fetchBills();
   }, [accountId]);
 
@@ -109,17 +87,6 @@ export const CreditCardBillsList = ({ accountId }: CreditCardBillsListProps) => 
     return (
       <Card.Root p={4}>
         <Text color="red.500">{error}</Text>
-      </Card.Root>
-    );
-  }
-
-  // Ensure bills is always an array before rendering
-  if (!Array.isArray(bills)) {
-    return (
-      <Card.Root p={4}>
-        <Text color="red.500">
-          Error: Invalid bills data format. Expected an array.
-        </Text>
       </Card.Root>
     );
   }
@@ -151,87 +118,114 @@ export const CreditCardBillsList = ({ accountId }: CreditCardBillsListProps) => 
           const isOverdue = dueDate < today;
           const isDueSoon = dueDate >= today && dueDate <= new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
 
+          // Type cast finance_charges
+          const financeCharges = bill.finance_charges as FinanceCharge[] | undefined;
+          const totalFinanceCharges = financeCharges?.reduce((sum, charge) => sum + charge.amount, 0) || 0;
+
           return (
             <Card.Root key={bill.bill_id} p={4}>
               <Flex justify="space-between" align="start">
                 <Box flex={1}>
                   <Flex gap={2} align="center" mb={2} wrap="wrap">
                     <Text fontWeight="bold" fontSize="lg">
-                      Bill 
+                      Credit Card Bill
                     </Text>
-                    {bill.status && (
-                      <Badge
-                        colorScheme={
-                          bill.status.toLowerCase() === 'paid' ? 'green' :
-                          isOverdue ? 'red' :
-                          isDueSoon ? 'orange' : 'blue'
-                        }
-                        size="sm"
-                      >
-                        {bill.status.toUpperCase()}
-                      </Badge>
-                    )}
-                    {!bill.status && isOverdue && (
+                    {isOverdue && (
                       <Badge colorScheme="red" size="sm">
                         OVERDUE
                       </Badge>
                     )}
-                    {!bill.status && isDueSoon && (
+                    {!isOverdue && isDueSoon && (
                       <Badge colorScheme="orange" size="sm">
                         DUE SOON
                       </Badge>
                     )}
+                    {bill.allows_installments && (
+                      <Badge colorScheme="blue" size="sm">
+                        INSTALLMENTS ALLOWED
+                      </Badge>
+                    )}
                   </Flex>
 
-                  <Text fontSize="sm" color="gray.600" mb={1}>
-                    Due Date: {formatDate(bill.due_date)}
-                  </Text>
-
-                  {bill.minimum_payment !== undefined && bill.minimum_payment !== null && (
-                    <Text fontSize="sm" color="gray.600" mb={1}>
-                      Minimum Payment: {formatCurrency(
-                        bill.minimum_payment,
-                        bill.currency_code || "BRL"
-                      )}
+                  <Stack gap={1}>
+                    <Text fontSize="sm" color="gray.600">
+                      Due Date: {formatDate(bill.due_date)}
                     </Text>
-                  )}
 
-                  {bill.payment_date && (
-                    <Text fontSize="sm" color="green.600" mb={1}>
-                      Payment Date: {formatDate(bill.payment_date)}
-                    </Text>
-                  )}
+                    {bill.minimum_payment_amount !== undefined && 
+                     bill.minimum_payment_amount !== null && (
+                      <Text fontSize="sm" color="orange.600">
+                        Minimum Payment: {formatCurrency(
+                          bill.minimum_payment_amount,
+                          bill.total_amount_currency_code || "BRL"
+                        )}
+                      </Text>
+                    )}
 
-                  {bill.paid_amount !== undefined && bill.paid_amount !== null && (
-                    <Text fontSize="sm" color="green.600" mb={1}>
-                      Paid Amount: {formatCurrency(
-                        bill.paid_amount,
-                        bill.currency_code || "BRL"
-                      )}
-                    </Text>
-                  )}
+                    {financeCharges && financeCharges.length > 0 && (
+                      <Box mt={2} pt={2} borderTop="1px solid" borderColor="gray.200">
+                        <Text fontSize="xs" fontWeight="semibold" color="gray.600" mb={1}>
+                          Finance Charges:
+                        </Text>
+                        <Stack gap={1}>
+                          {financeCharges.map((charge) => (
+                            <Flex key={charge.id} justify="space-between" align="center">
+                              <Text fontSize="xs" color="gray.500">
+                                {charge.type.replace(/_/g, " ")}
+                              </Text>
+                              <Text fontSize="xs" color="red.600" fontWeight="medium">
+                                {formatCurrency(charge.amount, charge.currencyCode)}
+                              </Text>
+                            </Flex>
+                          ))}
+                          {totalFinanceCharges > 0 && (
+                            <Flex 
+                              justify="space-between" 
+                              align="center" 
+                              pt={1} 
+                              borderTop="1px solid" 
+                              borderColor="gray.200"
+                            >
+                              <Text fontSize="xs" color="gray.600" fontWeight="semibold">
+                                Total Charges:
+                              </Text>
+                              <Text fontSize="xs" color="red.600" fontWeight="bold">
+                                {formatCurrency(totalFinanceCharges, bill.total_amount_currency_code || "BRL")}
+                              </Text>
+                            </Flex>
+                          )}
+                        </Stack>
+                      </Box>
+                    )}
+                  </Stack>
                 </Box>
 
                 <Box textAlign="right" ml={4}>
                   <Text
                     fontSize="2xl"
                     fontWeight="bold"
-                    color={bill.total_amount >= 0 ? "red.600" : "green.600"}
+                    color="red.600"
                   >
                     {formatCurrency(
-                      Math.abs(bill.total_amount),
-                      bill.currency_code || "BRL"
+                      bill.total_amount,
+                      bill.total_amount_currency_code || "BRL"
                     )}
                   </Text>
 
-                  {bill.paid_amount !== undefined && 
-                   bill.paid_amount !== null && 
-                   bill.total_amount > 0 && (
+                  {totalFinanceCharges > 0 && (
                     <Text fontSize="sm" color="gray.500" mt={1}>
-                      Remaining: {formatCurrency(
-                        bill.total_amount - bill.paid_amount,
-                        bill.currency_code || "BRL"
+                      Base: {formatCurrency(
+                        bill.total_amount - totalFinanceCharges,
+                        bill.total_amount_currency_code || "BRL"
                       )}
+                    </Text>
+                  )}
+
+                  {bill.minimum_payment_amount !== undefined && 
+                   bill.minimum_payment_amount !== null &&
+                   bill.minimum_payment_amount > 0 && (
+                    <Text fontSize="xs" color="orange.600" mt={1}>
+                      {((bill.minimum_payment_amount / bill.total_amount) * 100).toFixed(0)}% minimum
                     </Text>
                   )}
                 </Box>
@@ -243,4 +237,3 @@ export const CreditCardBillsList = ({ accountId }: CreditCardBillsListProps) => 
     </Box>
   );
 };
-
