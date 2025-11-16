@@ -34,6 +34,17 @@ const formatInvestmentSubtype = (subtype?: string) => {
   return subtype.replace(/_/g, " ");
 };
 
+const getStatusColor = (status?: string) => {
+  switch (status) {
+    case "ACTIVE":
+      return "green";
+    case "TOTAL_WITHDRAWAL":
+      return "gray";
+    default:
+      return "blue";
+  }
+};
+
 export const InvestmentsList = ({
   itemId,
   onInvestmentSelect,
@@ -44,45 +55,23 @@ export const InvestmentsList = ({
 
   useEffect(() => {
     const fetchInvestments = async () => {
+      if (!itemId) {
+        setIsLoading(false);
+        setInvestments([]);
+        return;
+      }
+
       setIsLoading(true);
       setError(null);
 
       try {
-        const data = await pluggyApi.getInvestmentsFromDb(itemId);
-        console.log('Investments API response:', data, 'Type:', typeof data, 'Is Array:', Array.isArray(data));
+        // pluggyApi.getInvestmentsFromDb already extracts response.data.data
+        const investmentsData = await pluggyApi.getInvestmentsFromDb(itemId);
         
-        let investmentsArray: InvestmentRecord[] = [];
-        
-        // Ensure data is always an array
-        if (Array.isArray(data)) {
-          investmentsArray = data;
-        } else if (data && Array.isArray(data.investments)) {
-          investmentsArray = data.investments;
-        } else if (data && Array.isArray(data.results)) {
-          investmentsArray = data.results;
-        } else if (data && typeof data === 'object' && data !== null) {
-          investmentsArray = [data];
-        } else {
-          console.warn('Unexpected investments data format:', data);
-          setInvestments([]);
-          return;
-        }
-        
-        // Normalize investment data: map 'id' to 'investment_id' if needed
-        const normalizedInvestments = investmentsArray.map((investment: any) => {
-          // If investment has 'id' but not 'investment_id', create investment_id from id
-          if (investment.id && !investment.investment_id) {
-            return {
-              ...investment,
-              investment_id: investment.id
-            };
-          }
-          return investment;
-        });
-        
-        console.log('Normalized investments:', normalizedInvestments);
-        setInvestments(normalizedInvestments);
+        // Ensure we always set an array
+        setInvestments(Array.isArray(investmentsData) ? investmentsData : []);
       } catch (err) {
+        console.error('Error fetching investments:', err);
         setError(
           err instanceof Error ? err.message : "Failed to load investments"
         );
@@ -92,9 +81,7 @@ export const InvestmentsList = ({
       }
     };
 
-    if (itemId) {
-      fetchInvestments();
-    }
+    fetchInvestments();
   }, [itemId]);
 
   if (isLoading) {
@@ -113,17 +100,6 @@ export const InvestmentsList = ({
     );
   }
 
-  // Ensure investments is always an array before rendering
-  if (!Array.isArray(investments)) {
-    return (
-      <Card.Root p={4}>
-        <Text color="red.500">
-          Error: Invalid investments data format. Expected an array.
-        </Text>
-      </Card.Root>
-    );
-  }
-
   if (investments.length === 0) {
     return (
       <Card.Root p={8}>
@@ -136,91 +112,164 @@ export const InvestmentsList = ({
 
   return (
     <Stack gap={4}>
-      {investments.map((investment) => (
-        <Card.Root key={investment.investment_id} p={4}>
-          <Flex justify="space-between" align="start">
-            <Box>
-              <Flex gap={2} align="center" mb={2}>
-                <Text fontWeight="bold" fontSize="lg">
-                  {investment.name}
-                </Text>
-                {investment.type && (
-                  <Badge colorScheme="purple">
-                    {investment.subtype 
-                      ? formatInvestmentSubtype(investment.subtype)
-                      : getInvestmentTypeLabel(investment.type)}
-                  </Badge>
+      {investments.map((investment) => {
+        // Extract and type values safely
+        const status = investment.status as string | undefined;
+        const annualRate = investment.annual_rate as number | undefined | null;
+        const lastMonthRate = investment.last_month_rate as number | undefined | null;
+        const quantity = investment.quantity as number | undefined | null;
+        const balance = investment.balance as number | undefined | null;
+        const amount = investment.amount as number | undefined | null;
+        const value = investment.value as number | undefined | null;
+        const amountProfit = investment.amount_profit as number | undefined | null;
+        const institution = investment.institution as { name?: string; number?: string } | undefined;
+
+        return (
+          <Card.Root key={investment.investment_id} p={4}>
+            <Flex justify="space-between" align="start">
+              <Box flex={1}>
+                <Flex gap={2} align="center" mb={2} wrap="wrap">
+                  <Text fontWeight="bold" fontSize="lg">
+                    {investment.name}
+                  </Text>
+                  {investment.type && (
+                    <Badge colorScheme="purple">
+                      {investment.subtype 
+                        ? formatInvestmentSubtype(investment.subtype)
+                        : getInvestmentTypeLabel(investment.type)}
+                    </Badge>
+                  )}
+                  {status && (
+                    <Badge colorScheme={getStatusColor(status)} size="sm">
+                      {status.replace(/_/g, " ")}
+                    </Badge>
+                  )}
+                </Flex>
+
+                <Stack gap={1}>
+                  {investment.code && (
+                    <Text fontSize="sm" color="gray.600">
+                      Code: {investment.code}
+                    </Text>
+                  )}
+
+                  {investment.isin && (
+                    <Text fontSize="sm" color="gray.600">
+                      ISIN: {investment.isin}
+                    </Text>
+                  )}
+
+                  {investment.number && (
+                    <Text fontSize="sm" color="gray.600">
+                      Number: {investment.number}
+                    </Text>
+                  )}
+
+                  {investment.owner && (
+                    <Text fontSize="xs" color="gray.500">
+                      Owner: {investment.owner}
+                    </Text>
+                  )}
+
+                  {investment.issuer && (
+                    <Text fontSize="xs" color="gray.500">
+                      Issuer: {investment.issuer}
+                    </Text>
+                  )}
+
+                  {quantity !== undefined && 
+                   quantity !== null && 
+                   quantity !== 0 && (
+                    <Text fontSize="sm" color="gray.600">
+                      Quantity: {quantity}
+                    </Text>
+                  )}
+
+                  {annualRate !== undefined && 
+                   annualRate !== null && (
+                    <Text fontSize="sm" color="blue.600">
+                      Annual Rate: {annualRate}%
+                    </Text>
+                  )}
+
+                  {lastMonthRate !== undefined && 
+                   lastMonthRate !== null && (
+                    <Text fontSize="xs" color="gray.500">
+                      Last Month: {lastMonthRate > 0 ? '+' : ''}{lastMonthRate}%
+                    </Text>
+                  )}
+                </Stack>
+              </Box>
+
+              <Box textAlign="right" ml={4}>
+                {balance !== undefined && balance !== null && (
+                  <Text fontSize="2xl" fontWeight="bold" color="brand.600">
+                    {formatCurrency(
+                      balance,
+                      investment.currency_code || "BRL"
+                    )}
+                  </Text>
                 )}
-              </Flex>
 
-              {investment.code && (
-                <Text fontSize="sm" color="gray.600">
-                  Code: {investment.code}
+                {amount !== undefined && amount !== null && (
+                  <Text fontSize="sm" color="gray.600" mt={1}>
+                    Amount: {formatCurrency(
+                      amount,
+                      investment.currency_code || "BRL"
+                    )}
+                  </Text>
+                )}
+
+                {value !== undefined && 
+                 value !== null && 
+                 value !== 0 && (
+                  <Text fontSize="sm" color="gray.600" mt={1}>
+                    Unit Value: {formatCurrency(
+                      value,
+                      investment.currency_code || "BRL"
+                    )}
+                  </Text>
+                )}
+
+                {amountProfit !== undefined && 
+                 amountProfit !== null && (
+                  <Text 
+                    fontSize="xs" 
+                    color={amountProfit >= 0 ? "green.600" : "red.600"} 
+                    mt={1}
+                  >
+                    Profit: {amountProfit >= 0 ? '+' : ''}
+                    {formatCurrency(
+                      amountProfit,
+                      investment.currency_code || "BRL"
+                    )}
+                  </Text>
+                )}
+              </Box>
+            </Flex>
+
+            {institution && institution.name && (
+              <Box mt={2} pt={2} borderTop="1px solid" borderColor="gray.200">
+                <Text fontSize="xs" color="gray.500">
+                  Institution: {institution.name}
+                  {institution.number && ` (${institution.number})`}
                 </Text>
-              )}
+              </Box>
+            )}
 
-              {investment.number && (
-                <Text fontSize="sm" color="gray.600">
-                  Number: {investment.number}
-                </Text>
-              )}
-
-              {investment.owner && (
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Owner: {investment.owner}
-                </Text>
-              )}
-
-              {investment.quantity !== undefined && investment.quantity !== null && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Quantity: {investment.quantity}
-                </Text>
-              )}
-            </Box>
-
-            <Box textAlign="right">
-              {investment.balance !== undefined && investment.balance !== null && (
-                <Text fontSize="2xl" fontWeight="bold" color="brand.600">
-                  {formatCurrency(
-                    investment.balance,
-                    investment.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-
-              {investment.value !== undefined && investment.value !== null && (
-                <Text fontSize="lg" fontWeight="semibold" color="green.600">
-                  Value: {formatCurrency(
-                    investment.value,
-                    investment.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-
-              {investment.amount !== undefined && investment.amount !== null && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
-                  Amount: {formatCurrency(
-                    investment.amount,
-                    investment.currency_code || "BRL"
-                  )}
-                </Text>
-              )}
-            </Box>
-          </Flex>
-
-          {onInvestmentSelect && (
-            <Button
-              size="sm"
-              variant="outline"
-              mt={4}
-              onClick={() => onInvestmentSelect(investment)}
-            >
-              View Transactions
-            </Button>
-          )}
-        </Card.Root>
-      ))}
+            {onInvestmentSelect && (
+              <Button
+                size="sm"
+                variant="outline"
+                mt={4}
+                onClick={() => onInvestmentSelect(investment)}
+              >
+                View Transactions
+              </Button>
+            )}
+          </Card.Root>
+        );
+      })}
     </Stack>
   );
 };
-

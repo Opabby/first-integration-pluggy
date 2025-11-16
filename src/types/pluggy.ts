@@ -43,9 +43,14 @@ export interface CreditData {
   balanceCloseDate?: string;
   balanceDueDate?: string;
   availableCreditLimit?: number;
-  balanceForeignCurrency?: number;
+  balanceForeignCurrency?: number | null;
   minimumPayment?: number;
   creditLimit?: number;
+  isLimitFlexible?: boolean;
+  holderType?: string;
+  status?: string;
+  disaggregatedCreditLimits?: DisaggregatedCreditLimits | null;
+  additionalCards?: unknown | null;
   [key: string]: unknown;
 }
 
@@ -57,22 +62,22 @@ export interface DisaggregatedCreditLimits {
 }
 
 export interface AccountRecord {
-  account_id: string;
-  item_id: string;
+  id: string;
+  itemId: string;
   type: 'BANK' | 'CREDIT' | 'PAYMENT_ACCOUNT';
   subtype?: string;
   number?: string;
   name: string;
-  marketing_name?: string;
+  marketingName?: string;
   balance?: number;
-  currency_code?: string;
+  currencyCode?: string;
   owner?: string;
-  tax_number?: string;
-  bank_data?: BankData | null;
-  credit_data?: CreditData | null;
-  disaggregated_credit_limits?: DisaggregatedCreditLimits | null;
-  created_at?: string;
-  updated_at?: string;
+  taxNumber?: string;
+  bankData?: BankData | null;
+  creditData?: CreditData | null;
+  disaggregatedCreditLimits?: DisaggregatedCreditLimits | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Address {
@@ -162,36 +167,59 @@ export interface InvestmentRecord {
   investment_id: string;
   item_id: string;
   name: string;
+  code?: string | null;
+  isin?: string | null;
+  number?: string | null;
+  owner?: string | null;
+  currency_code?: string;
   type?: string;
   subtype?: string;
-  number?: string;
-  balance?: number;
-  currency_code?: string;
-  code?: string;
-  value?: number;
-  quantity?: number;
-  amount?: number;
-  tax_type?: string;
-  owner?: string;
+  last_month_rate?: number | null;
+  last_twelve_months_rate?: number | null;
+  annual_rate?: number | null;
+  date?: string;
+  value?: number | null;
+  quantity?: number | null;
+  amount?: number | null;
+  balance?: number | null;
+  taxes?: number | null;
+  taxes2?: number | null;
+  due_date?: string | null;
+  rate?: number | null;
+  rate_type?: string | null;
+  fixed_annual_rate?: number | null;
+  issuer?: string | null;
+  issue_date?: string | null;
+  amount_profit?: number | null;
+  amount_withdrawal?: number | null;
+  amount_original?: number | null;
+  status?: string;
+  institution?: {
+    name?: string;
+    number?: string;
+  } | null;
+  metadata?: string;
+  provider_id?: string | null;
   created_at?: string;
   updated_at?: string;
-  [key: string]: unknown;
 }
 
 export interface InvestmentTransactionRecord {
-  transaction_id: string;
-  investment_id: string;
+  id: string;
+  investmentId?: string;
+  amount: number;
+  description?: string | null;
+  value: number;
+  quantity: number;
+  tradeDate: string;
   date: string;
-  description?: string;
-  type?: string;
-  quantity?: number;
-  value?: number;
-  amount?: number;
-  currency_code?: string;
-  fees?: number;
-  created_at?: string;
-  updated_at?: string;
-  [key: string]: unknown;
+  type: "BUY" | "SELL" | "DIVIDEND" | "SPLIT" | "BONUS";
+  netAmount?: number | null;
+  brokerageNumber?: string | null;
+  expenses?: number | null;
+  agreedRate?: number | null;
+  movementType?: "CREDIT" | "DEBIT";
+  currencyCode?: string;
 }
 
 export interface LoanRecord {
@@ -220,17 +248,23 @@ export interface LoanRecord {
   [key: string]: unknown;
 }
 
+export interface FinanceCharge {
+  id: string;
+  type: string;
+  amount: number;
+  currencyCode: string;
+  additionalInfo?: string | null;
+}
+
 export interface CreditCardBillRecord {
   bill_id: string;
   account_id: string;
   due_date: string;
   total_amount: number;
-  minimum_payment?: number;
-  currency_code?: string;
-  payment_date?: string;
-  paid_amount?: number;
-  status?: string;
+  total_amount_currency_code?: string;
+  minimum_payment_amount?: number | null;
+  allows_installments?: boolean | null;
+  finance_charges?: FinanceCharge[];
   created_at?: string;
   updated_at?: string;
-  [key: string]: unknown;
 }

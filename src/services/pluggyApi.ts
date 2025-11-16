@@ -8,7 +8,7 @@ import type {
   InvestmentRecord,
   InvestmentTransactionRecord,
   LoanRecord,
-  CreditCardBillRecord
+  CreditCardBillRecord,
 } from "../types/pluggy";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
@@ -28,17 +28,28 @@ export interface PluggyItemRecord {
   connector_name?: string;
   connector_image_url?: string;
   status?: string;
-  created_at?: string;
-  updated_at?: string;
+  execution_status?: string;
   last_updated_at?: string;
+  created_at?: string;
+  webhook_url?: string;
+  consecutive_failed_login_attempts?: number;
+}
+
+// Response wrapper types
+interface ApiSuccessResponse<T> {
+  success: true;
+  data: T;
 }
 
 export const pluggyApi = {
   getItem: async (itemId: string): Promise<Item> => {
-    const response = await backendApi.get("/api/items", {
-      params: { itemId },
-    });
-    return response.data;
+    const response = await backendApi.get<ApiSuccessResponse<Item>>(
+      "/api/items",
+      {
+        params: { itemId },
+      }
+    );
+    return response.data.data;
   },
 
   getAccounts: async (itemId: string): Promise<Account[]> => {
@@ -49,18 +60,29 @@ export const pluggyApi = {
   },
 
   getAccountsFromDb: async (itemId: string): Promise<AccountRecord[]> => {
-    const response = await backendApi.get("/api/accounts", {
-      params: { itemId, fromDb: 'true' },
+    const response = await backendApi.get<
+      ApiSuccessResponse<{
+        total: number;
+        totalPages: number;
+        page: number;
+        results: AccountRecord[];
+      }>
+    >("/api/accounts", {
+      params: { itemId, fromDb: "true" },
     });
-    return response.data;
+
+    return response.data.data.results;
   },
 
   getIdentityFromDb: async (itemId: string): Promise<IdentityRecord | null> => {
     try {
-      const response = await backendApi.get('/api/identity', {
-        params: { itemId, fromDb: 'true' },
-      });
-      return response.data;
+      const response = await backendApi.get<ApiSuccessResponse<IdentityRecord>>(
+        "/api/identity",
+        {
+          params: { itemId, fromDb: "true" },
+        }
+      );
+      return response.data.data;
     } catch (error) {
       if (error instanceof AxiosError && error.response?.status === 404) {
         return null;
@@ -75,10 +97,12 @@ export const pluggyApi = {
   },
 
   getItems: async (userId?: string): Promise<PluggyItemRecord[]> => {
-    const response = await backendApi.get("/api/items", {
+    const response = await backendApi.get<
+      ApiSuccessResponse<PluggyItemRecord[]>
+    >("/api/items", {
       params: { userId },
     });
-    return response.data;
+    return response.data.data;
   },
 
   deleteItem: async (itemId: string): Promise<DeleteItemResponse> => {
@@ -106,16 +130,17 @@ export const pluggyApi = {
     limit?: number,
     offset?: number
   ): Promise<TransactionRecord[]> => {
-    console.log('pluggyApi.getTransactionsFromDb called with:', { accountId, limit, offset });
-    const response = await backendApi.get("/api/transactions", {
-      params: { accountId, fromDb: 'true', limit, offset },
+    const response = await backendApi.get<
+      ApiSuccessResponse<TransactionRecord[]>
+    >("/api/transactions", {
+      params: { accountId, fromDb: "true", limit, offset },
     });
-    console.log('getTransactionsFromDb response:', response);
-    console.log('getTransactionsFromDb response.data:', response.data);
-    return response.data;
+    return response.data.data;
   },
 
-  saveTransactions: async (transactions: TransactionRecord[]): Promise<TransactionRecord[]> => {
+  saveTransactions: async (
+    transactions: TransactionRecord[]
+  ): Promise<TransactionRecord[]> => {
     const response = await backendApi.post("/api/transactions", {
       transactions,
     });
@@ -129,10 +154,12 @@ export const pluggyApi = {
   },
 
   getInvestmentsFromDb: async (itemId: string): Promise<InvestmentRecord[]> => {
-    const response = await backendApi.get("/api/investments", {
-      params: { itemId, fromDb: 'true' },
+    const response = await backendApi.get<
+      ApiSuccessResponse<InvestmentRecord[]>
+    >("/api/investments", {
+      params: { itemId, fromDb: "true" },
     });
-    return response.data;
+    return response.data.data;
   },
 
   getInvestmentTransactions: async (
@@ -140,13 +167,23 @@ export const pluggyApi = {
     page?: number,
     pageSize?: number
   ): Promise<InvestmentTransactionRecord[]> => {
-    const response = await backendApi.get("/api/investments", {
-      params: { investmentId, transactions: 'true', page, pageSize },
+    const response = await backendApi.get<
+      ApiSuccessResponse<{
+        total: number;
+        totalPages: number;
+        page: number;
+        results: InvestmentTransactionRecord[];
+      }>
+    >("/api/investments", {
+      params: { investmentId, transactions: "true", page, pageSize },
     });
-    return response.data.results || response.data;
+
+    return response.data.data.results;
   },
 
-  saveInvestments: async (investments: InvestmentRecord[]): Promise<InvestmentRecord[]> => {
+  saveInvestments: async (
+    investments: InvestmentRecord[]
+  ): Promise<InvestmentRecord[]> => {
     const response = await backendApi.post("/api/investments", {
       investments,
     });
@@ -154,10 +191,14 @@ export const pluggyApi = {
   },
 
   getLoansFromDb: async (itemId: string): Promise<LoanRecord[]> => {
-    const response = await backendApi.get("/api/loans", {
-      params: { itemId, fromDb: 'true' },
-    });
-    return response.data;
+    const response = await backendApi.get<ApiSuccessResponse<LoanRecord[]>>(
+      "/api/loans",
+      {
+        params: { itemId, fromDb: "true" },
+      }
+    );
+
+    return response.data.data;
   },
 
   saveLoans: async (loans: LoanRecord[]): Promise<LoanRecord[]> => {
@@ -167,10 +208,15 @@ export const pluggyApi = {
     return response.data;
   },
 
-  getCreditCardBillsFromDb: async (accountId: string): Promise<CreditCardBillRecord[]> => {
-    const response = await backendApi.get("/api/bills", {
-      params: { accountId, fromDb: 'true' },
+  getCreditCardBillsFromDb: async (
+    accountId: string
+  ): Promise<CreditCardBillRecord[]> => {
+    const response = await backendApi.get<
+      ApiSuccessResponse<CreditCardBillRecord[]>
+    >("/api/bills", {
+      params: { accountId, fromDb: "true" },
     });
-    return response.data;
+
+    return response.data.data;
   },
 };

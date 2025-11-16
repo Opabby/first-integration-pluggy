@@ -23,17 +23,18 @@ export const ItemsList = ({ userId, onItemSelect, refreshTrigger }: ItemsListPro
   const [items, setItems] = useState<PluggyItemRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    fetchItems();
-  }, [refreshTrigger]);
 
   const fetchItems = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
     try {
-      const data = await pluggyApi.getItems(userId);
-      setItems(data);
+      // pluggyApi.getItems() already returns PluggyItemRecord[]
+      // It extracts response.data.data internally
+      const itemsData = await pluggyApi.getItems(userId);
+      
+      // Ensure we always set an array
+      setItems(Array.isArray(itemsData) ? itemsData : []);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load items"
@@ -45,7 +46,7 @@ export const ItemsList = ({ userId, onItemSelect, refreshTrigger }: ItemsListPro
 
   useEffect(() => {
     fetchItems();
-  }, [fetchItems]);
+  }, [fetchItems, refreshTrigger]);
 
   const handleDeleteSuccess = () => {
     fetchItems();
